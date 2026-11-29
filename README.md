@@ -30,3 +30,4 @@ docker compose up -d --build
 
 Application: http://localhost:5000
 Healthcheck: http://localhost:5000/health
+Automated testing: Pytest and Flake8.
