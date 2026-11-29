@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Жатақхана жүйесі</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; background:#f1f5f9; font-family:Arial,sans-serif; color:#1e293b; }
+header { background:#1e3a8a; color:white; padding:25px; }
+main { max-width:1200px; margin:auto; padding:25px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:15px; }
+.card,section { background:white; padding:20px; border-radius:12px; box-shadow:0 2px 10px #0001; }
+.card strong { font-size:32px; color:#2563eb; }
+section { margin-top:20px; overflow:auto; }
+input,select,button { padding:11px; margin:5px; border:1px solid #cbd5e1; border-radius:6px; }
+button { background:#2563eb; color:white; cursor:pointer; border:0; }
+table { width:100%; border-collapse:collapse; margin-top:15px; }
+th,td { padding:13px; border-bottom:1px solid #e2e8f0; text-align:left; }
+th { background:#eff6ff; }
+#message { font-weight:bold; }
+</style>
+</head>
+<body>
+<header>
+<h1>Студенттік жатақхананы басқару жүйесі</h1>
+<p>СӨЖ №15 | DevOps | 31-нұсқа</p>
+</header>
+<main>
+
+<div class="cards">
+<div class="card">Бөлмелер<br><strong id="total">0</strong></div>
+<div class="card">Студенттер<br><strong id="count">0</strong></div>
+<div class="card">Бос орындар<br><strong id="free">0</strong></div>
+<div class="card">Жалпы қарыз<br><strong id="debt">0</strong> ₸</div>
+</div>
+
+<p id="message" role="status"></p>
+
+<section>
+<h2>Бөлмені тіркеу</h2>
+<form id="roomForm">
+<input name="number" placeholder="Бөлме нөмірі" required>
+<input name="capacity" type="number" min="1" placeholder="Орын саны" required>
+<button>Бөлме қосу</button>
+</form>
+<table>
+<thead>
+<tr><th>Бөлме</th><th>Сыйымдылығы</th><th>Орналасқан</th><th>Бос орын</th><th>Күйі</th></tr>
+</thead>
+<tbody id="roomTable"></tbody>
+</table>
+</section>
+
+<section>
+<h2>Студентті орналастыру</h2>
+<form id="studentForm">
+<input name="name" placeholder="Студенттің аты-жөні" required>
+<select name="room_id" id="roomSelect" required></select>
+<input name="conditions" placeholder="Тұру шарты" required>
+<input name="debt" type="number" min="0" value="0" required>
+<button>Студент қосу</button>
+</form>
+<table>
+<thead>
+<tr><th>Студент</th><th>Бөлме</th><th>Тұру шарты</th><th>Қарызы</th></tr>
+</thead>
+<tbody id="studentTable"></tbody>
+</table>
+</section>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+
+function addRow(table, values) {
+    const row = el(table).insertRow();
+    values.forEach(value => {
+        row.insertCell().textContent = value;
+    });
+}
+
+async function load() {
+    const rooms = await fetch('/rooms').then(r => r.json());
+    const students = await fetch('/students').then(r => r.json());
+
+    el('total').textContent = rooms.length;
+    el('count').textContent = students.length;
+    el('free').textContent = rooms.reduce((n,r) => n+r.free_beds,0);
+    el('debt').textContent = students.reduce((n,s) => n+s.debt,0);
+
+    el('roomTable').replaceChildren();
+    el('studentTable').replaceChildren();
+    el('roomSelect').replaceChildren();
+
+    rooms.forEach(r => {
+        addRow('roomTable', [
+            r.number,r.capacity,r.occupied,r.free_beds,
+            r.free_beds > 0 ? 'Бос орын бар' : 'Толы'
+        ]);
+
+        const option = document.createElement('option');
+        option.value = r.id;
+        option.textContent = r.number + ' - бөлме';
+        el('roomSelect').appendChild(option);
+    });
+
+    students.forEach(s => {
+        addRow('studentTable',[
+            s.name,s.room_number,s.conditions,s.debt+' ₸'
+        ]);
+    });
+}
+
+function connectForm(id,url,numbers) {
+    el(id).onsubmit = async e => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target));
+
+        numbers.forEach(k => data[k] = Number(data[k]));
+
+        try {
+            const response = await fetch(url,{
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+
+            const result = await response.json();
+            el('message').style.color = response.ok ? 'green' : 'red';
+            el('message').textContent = response.ok
+                ? 'Сәтті тіркелді!'
+                : result.error === 'Room is full'
+                    ? 'Қате: бөлмеде бос орын жоқ!'
+                    : result.error;
+
+            if(response.ok) {
+                e.target.reset();
+                await load();
+            }
+        } catch(error) {
+            el('message').textContent = 'Сервермен байланыс қатесі';
+        }
+    };
+}
+
+connectForm('roomForm','/rooms',['capacity']);
+connectForm('studentForm','/students',['room_id','debt']);
+load();
+</script>
+</body>
+</html>

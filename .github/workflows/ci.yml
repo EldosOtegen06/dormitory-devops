@@ -1,0 +1,38 @@
+name: Dormitory CI-CD
+
+on:
+  push:
+    branches: ["main", "feature/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Build Docker image
+        run: docker compose build
+
+      - name: Start services
+        run: docker compose up -d --wait
+
+      - name: Lint Python code
+        run: docker compose exec -T app flake8 app.py tests --max-line-length=100
+
+      - name: Run automated tests
+        run: docker compose exec -T app python -m pytest -v -p no:cacheprovider
+
+      - name: Show logs
+        if: always()
+        run: docker compose logs
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
